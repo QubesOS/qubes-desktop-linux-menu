@@ -21,6 +21,8 @@
 Settings for Qubes App Menu.
 """
 
+import os
+import subprocess
 import sys
 
 import gi
@@ -134,6 +136,14 @@ class AppMenuSettings(Gtk.Application):
         self.show_recent_check: Gtk.CheckButton = self.builder.get_object(
             "show_recent_apps_check"
         )
+        self.shortcut_box: Gtk.Box = self.builder.get_object("shortcut_box")
+        self.keyboard_settings_button: Gtk.Button = self.builder.get_object(
+            "keyboard_settings_button"
+        )
+        self.keyboard_settings_button.connect(
+            "clicked", self._open_keyboard_settings
+        )
+
         screen = Gdk.Screen.get_default()
         provider = Gtk.CssProvider()
 
@@ -187,6 +197,15 @@ class AppMenuSettings(Gtk.Application):
             self.vm.features.get(DISABLE_RECENT_FEATURE, False)
         )
         self.show_recent_check.set_active(not disable_recent)
+
+        # the default shortcut and the settings button are Xfce's
+        if "XFCE" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper():
+            self.shortcut_box.set_no_show_all(False)
+            self.shortcut_box.show_all()
+
+    def _open_keyboard_settings(self, *_args):
+        # pylint: disable=consider-using-with
+        subprocess.Popen(["xfce4-keyboard-settings"])
 
     def _quit(self, *_args):
         self.quit()

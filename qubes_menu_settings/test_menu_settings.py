@@ -18,6 +18,8 @@
 #
 # You should have received a copy of the GNU Lesser General Public License along
 # with this program; if not, see <http://www.gnu.org/licenses/>.
+from unittest import mock
+
 from .menu_settings import AppMenuSettings
 from qubesadmin.tests.mock_app import MockQubesComplete
 
@@ -115,3 +117,33 @@ def test_menu_settings_change2():
     ] = b"0\0"
 
     app._save()
+
+
+def _setup_app():
+    qapp = MockQubesComplete()
+    for feature in (
+        "menu-initial-page",
+        "menu-sort-running",
+        "menu-position",
+        "menu-disable-recent",
+    ):
+        qapp._qubes["dom0"].features[feature] = ""
+    qapp.update_vm_calls()
+    app = AppMenuSettings(qapp)
+    app.perform_setup()
+    return app
+
+
+@mock.patch.dict("os.environ", {"XDG_CURRENT_DESKTOP": "XFCE"})
+def test_menu_settings_shortcut_xfce():
+    """On Xfce, the default shortcut and how to change it are shown."""
+    app = _setup_app()
+    assert app.shortcut_box.get_visible()
+    assert "Super+M" in app.builder.get_object("shortcut_label").get_text()
+
+
+@mock.patch.dict("os.environ", {"XDG_CURRENT_DESKTOP": "KDE"})
+def test_menu_settings_shortcut_not_xfce():
+    """Outside Xfce, the shortcut row is hidden."""
+    app = _setup_app()
+    assert not app.shortcut_box.get_visible()
