@@ -486,7 +486,7 @@ class StartControlItem(ControlRow):
             self.get_toplevel().get_application().get_currently_selected_vm()
         )
         return self.desktop_file_manager.get_app_info_by_name(
-            vm_entry.settings_desktop_file_name
+            vm_entry.start_vm_desktop_file_name
         )
 
     def show_menu(self, _widget, event):
@@ -494,8 +494,12 @@ class StartControlItem(ControlRow):
         Show right click menu. If the current App is already added to
         favorites, the "add to favorites" option is checked and inactive.
         """
-        self.menu.set_menu_state()
-        if event.button == 3:
+        if (
+            event.button == 3
+            and self.command == "qvm-start"
+            and self.get_appinfo()
+        ):
+            self.menu.set_menu_state()
             self.menu.popup_at_pointer(None)  # None means current event
 
     def update_state(self, vm_entry: VMEntry, apps_tab: bool = False):
