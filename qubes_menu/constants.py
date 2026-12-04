@@ -39,6 +39,8 @@ POSITION_FEATURE = "menu-position"
 DISABLE_RECENT_FEATURE = "menu-disable-recent"
 
 FAVORITES_FEATURE = "menu-favorites"
+START_DESKTOP_PREFIX = "org.qubes-os.vm._"
+START_DESKTOP_SUFFIX = ".qubes-start.desktop"
 DISPOSABLE_PREFIX = "@disp:"
 
 RESTART_PARAM_LONG = "restart"

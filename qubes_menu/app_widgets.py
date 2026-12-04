@@ -81,11 +81,12 @@ class AppEntry(Gtk.ListBoxRow):
         self.event_box.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
         self.event_box.connect("button-press-event", self.show_menu)
 
-        self.drag_source_set(
-            Gdk.ModifierType.BUTTON1_MASK, [], Gdk.DragAction.COPY
-        )
-        self.drag_source_add_uri_targets()
-        self.connect("drag-data-get", self._on_drag_data_get)
+        if self.app_info.file_path is not None:
+            self.drag_source_set(
+                Gdk.ModifierType.BUTTON1_MASK, [], Gdk.DragAction.COPY
+            )
+            self.drag_source_add_uri_targets()
+            self.connect("drag-data-get", self._on_drag_data_get)
 
     def _on_drag_data_get(self, _widget, _drag_context, data, _info, _time):
         data.set_uris(
@@ -112,10 +113,10 @@ class AppEntry(Gtk.ListBoxRow):
         """
         command = self.app_info.get_command_for_vm(vm)
         run_detached(command)
-        self.get_toplevel().get_application().emit(
-            "app-started", self.app_info.file_path.name
-        )
-        self.get_toplevel().get_application().hide_menu()
+        application = self.get_toplevel().get_application()
+        if self.app_info.file_path is not None:
+            application.emit("app-started", self.app_info.file_path.name)
+        application.hide_menu()
 
 
 class BaseAppEntry(AppEntry):
@@ -167,7 +168,12 @@ class VMIcon(Gtk.Image):
         self.vm_entry = vm_entry
         if self.vm_entry:
             self.vm_entry.entries.append(self)
+            self.connect("destroy", self._unregister)
         self.update_contents(update_label=True)
+
+    def _unregister(self, _widget):
+        if self.vm_entry:
+            self.vm_entry.entries.remove(self)
 
     def update_contents(
         self,
@@ -247,8 +253,7 @@ class FavoritesAppEntry(AppEntryWithVM):
     """
     Application Gtk.ListBoxRow for use in Favorites page.
     Favorites are stored in VM's feature, name of which is stored in
-    constants.py, as a space-separated list containing a subset of menu-items
-    feature.
+    constants.py, as a space-separated list of entry IDs.
     """
 
     def __init__(
@@ -265,12 +270,10 @@ class FavoritesAppEntry(AppEntryWithVM):
         feature"""
         if not self.app_info.entry_name:
             return  # there is nothing to remove
-        vm = (
-            self.app_info.vm
-            or self.app_info.qapp.domains[self.app_info.qapp.local_name]
-        )
         remove_from_feature(
-            vm, constants.FAVORITES_FEATURE, self.app_info.entry_name
+            self.app_info.favorite_vm,
+            constants.FAVORITES_FEATURE,
+            self.app_info.entry_name,
         )
 
 

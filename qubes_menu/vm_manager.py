@@ -23,10 +23,12 @@ Helper class that manages all events related to VMs.
 
 import qubesadmin.events
 import qubesadmin.exc
+from functools import cached_property
 from qubesadmin.vm import QubesVM
 from typing import Optional, Dict, List, Callable
 
 from . import constants
+from .desktop_file_manager import StartApplicationInfo
 
 
 class VMEntry:
@@ -200,7 +202,18 @@ class VMEntry:
         """
         Name of relevant .desktop start vm file.
         """
-        return "org.qubes-os.vm._" + self._escaped_name + ".qubes-start.desktop"
+        return (
+            constants.START_DESKTOP_PREFIX
+            + self._escaped_name
+            + constants.START_DESKTOP_SUFFIX
+        )
+
+    @cached_property
+    def start_app_info(self) -> Optional[StartApplicationInfo]:
+        """Return the Start action for a persistent, startable qube."""
+        if self.vm_klass == "AdminVM" or self.parent_vm:
+            return None
+        return StartApplicationInfo(self.vm, self.start_vm_desktop_file_name)
 
 
 class VMManager:
