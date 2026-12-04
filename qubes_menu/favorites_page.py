@@ -102,6 +102,7 @@ class FavoritesPage(MenuPage):
 
         self.app_list.set_sort_func(self._favorites_sort)
         self.desktop_file_manager.register_callback(self._app_info_callback)
+        self._load_start_favorites(self._get_local_favorites())
         self.app_list.show_all()
         self.app_list.invalidate_sort()
         self.app_list.set_selection_mode(Gtk.SelectionMode.NONE)
@@ -129,32 +130,54 @@ class FavoritesPage(MenuPage):
                 vm = self.qapp.domains[vm]
             except KeyError:
                 return
-        favorites = vm.features.get(constants.FAVORITES_FEATURE, "")
-        favorites = favorites.split(" ")
-
-        is_local_vm = vm.name == self.qapp.local_name
+        favorites = vm.features.get(constants.FAVORITES_FEATURE, "").split()
 
         for app_info in self.desktop_file_manager.get_app_infos():
-            if (not is_local_vm and app_info.vm == vm) or (
-                is_local_vm and not app_info.vm
-            ):
-                if app_info.entry_name in favorites:
-                    self._add_from_app_info(app_info)
+            if app_info.entry_name in favorites and app_info.favorite_vm == vm:
+                self._add_from_app_info(app_info)
+        if vm.name == self.qapp.local_name:
+            self._load_start_favorites(favorites)
         self.app_list.invalidate_sort()
         self.app_list.show_all()
 
+    def _get_local_favorites(self):
+        return self.qapp.domains[self.qapp.local_name].features.get(
+            constants.FAVORITES_FEATURE, ""
+        ).split()
+
+    def _load_start_favorites(self, favorites):
+        for vm_entry in self.vm_manager.vms.values():
+            self._load_start_favorite(vm_entry, favorites)
+
+    def _load_start_favorite(self, vm_entry, favorites):
+        if (
+            vm_entry
+            and not vm_entry.internal
+            and vm_entry.start_vm_desktop_file_name in favorites
+            and vm_entry.start_app_info
+        ):
+            self._add_from_app_info(vm_entry.start_app_info)
+
     def _app_info_callback(self, app_info):
         """Callback to be executed on every newly loaded ApplicationInfo."""
-        if app_info.vm:
-            vm = app_info.vm
-        else:
-            vm = app_info.qapp.domains[app_info.qapp.local_name]
-
-        feature = vm.features.get(constants.FAVORITES_FEATURE, "").split(" ")
+        feature = app_info.favorite_vm.features.get(
+            constants.FAVORITES_FEATURE, ""
+        ).split()
         if app_info.entry_name in feature:
             self._add_from_app_info(app_info)
 
     def _add_from_app_info(self, app_info):
+        entry_name = app_info.entry_name
+        if (
+            not app_info.vm
+            and entry_name
+            and entry_name.startswith(constants.START_DESKTOP_PREFIX)
+            and entry_name.endswith(constants.START_DESKTOP_SUFFIX)
+        ):
+            # The built-in action handles this ID even if the file disappears.
+            return
+        if any(isinstance(row, FavoritesAppEntry) for row in app_info.entries):
+            return
         entry = FavoritesAppEntry(app_info, self.vm_manager)
         self.app_list.add(entry)
 
@@ -162,16 +185,17 @@ class FavoritesPage(MenuPage):
     def _app_clicked(_widget, row: AppEntry):
         row.run_app(row.app_info.vm)
 
-    def _feature_deleted(self, vm, _event, _feature, *_args, **_kwargs):
+    def _feature_deleted(self, vm, event, _feature, *_args, **_kwargs):
         """Callback to be executed when a VM feature is deleted, and also
         used for loading favorites when VM feature is changed."""
         try:
-            if str(vm) == self.qapp.local_name:
-                vm = None
             for child in self.app_list.get_children():
-                if str(child.app_info.vm) == str(vm):
-                    child.app_info.entries.remove(child)
-                    self.app_list.remove(child)
+                app_info = child.app_info
+                if str(app_info.favorite_vm) == str(vm) or (
+                    event == "domain-delete" and str(app_info.vm) == str(vm)
+                ):
+                    app_info.entries.remove(child)
+                    child.destroy()
             self.app_list.invalidate_sort()
         except Exception as ex:  # pylint: disable=broad-except
             logger.warning(
@@ -195,6 +219,10 @@ class FavoritesPage(MenuPage):
         (the VM might have been restored from backup with features already
         there)"""
         self._load_vms_favorites(vm)
+        self._load_start_favorite(
+            self.vm_manager.load_vm_from_name(str(vm)),
+            self._get_local_favorites(),
+        )
 
     def _domain_deleted(self, _submitter, event, vm, **_kwargs):
         """On domain delete, all related features should be removed."""

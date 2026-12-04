@@ -130,43 +130,28 @@ class FavoritesMenu(SelfAwareMenu):
     Menu for showing add to favorites option.
     """
 
-    def __init__(self, app_info_getter: Callable[[], ApplicationInfo]):
+    def __init__(self, app_info_getter: Callable[[], Optional[ApplicationInfo]]):
         super().__init__()
         self.app_info_getter = app_info_getter
 
         self.add_menu_item = Gtk.CheckMenuItem(label="Add to favorites")
-        self.add_menu_item.connect("activate", self._add_to_favorites)
+        self._activate_handler = self.add_menu_item.connect(
+            "activate", self._add_to_favorites
+        )
         self.add(self.add_menu_item)
         self.show_all()
-
-    def _has_favorite_sibling(self):
-        """
-        Helper function, check if any other related Application Rows are
-        for Favorites
-        """
-        if self.app_info_getter():
-            for entry in self.app_info_getter().entries:
-                if type(entry).__name__ == "FavoritesAppEntry":
-                    return True
-        return False
 
     def _add_to_favorites(self, *_args, **_kwargs):
         """
         "Add to favorites" action: sets appropriate VM feature
         """
-        target_vm = self.app_info_getter().vm
-        entry_name = self.app_info_getter().entry_name
-        if not entry_name:
-            return
-
-        if not target_vm:
-            target_vm = self.app_info_getter().qapp.domains[
-                self.app_info_getter().qapp.local_name
-            ]
-
-        add_to_feature(
-            target_vm, constants.FAVORITES_FEATURE, entry_name
-        )  # type: ignore
+        app_info = self.app_info_getter()
+        if app_info and app_info.entry_name:
+            add_to_feature(
+                app_info.favorite_vm,
+                constants.FAVORITES_FEATURE,
+                app_info.entry_name,
+            )
 
     def set_menu_state(self):
         """
@@ -177,16 +162,21 @@ class FavoritesMenu(SelfAwareMenu):
 
         :return:
         """
-        if (
-            getattr(self.get_parent(), "ephemeral_vm", False)
-            or not self.app_info_getter()
-        ):
-            self.add_menu_item.set_active(False)
-            self.add_menu_item.set_sensitive(False)
-        else:
-            is_favorite = self._has_favorite_sibling()
+        app_info = self.app_info_getter()
+        available = bool(
+            app_info and not getattr(self.get_parent(), "ephemeral_vm", False)
+        )
+        is_favorite = False
+        if available and app_info:
+            favorites = app_info.favorite_vm.features.get(
+                constants.FAVORITES_FEATURE, ""
+            ).split()
+            is_favorite = app_info.entry_name in favorites
+
+        # Gtk emits "activate" even when set_active is called from code.
+        with self.add_menu_item.handler_block(self._activate_handler):
             self.add_menu_item.set_active(is_favorite)
-            self.add_menu_item.set_sensitive(not is_favorite)
+        self.add_menu_item.set_sensitive(available and not is_favorite)
 
 
 class NetworkIndicator(Gtk.Box):
@@ -472,33 +462,28 @@ class StartControlItem(ControlRow):
     transient.
     """
 
-    def __init__(self, desktop_file_manager):
+    def __init__(self):
         super().__init__()
-        self.desktop_file_manager = desktop_file_manager
         self.state = None
         self.event_box.connect("button-press-event", self.show_menu)
 
         self.menu = FavoritesMenu(self.get_appinfo)
 
-    def get_appinfo(self) -> ApplicationInfo:
-        """Get relevant app_info for currently selected vm"""
-        vm_entry: VMEntry = (
+    def get_appinfo(self) -> Optional[ApplicationInfo]:
+        """Return the Start action while the selected qube offers it."""
+        if self.command != "qvm-start":
+            return None
+        vm_entry = (
             self.get_toplevel().get_application().get_currently_selected_vm()
         )
-        return self.desktop_file_manager.get_app_info_by_name(
-            vm_entry.start_vm_desktop_file_name
-        )
+        return vm_entry.start_app_info if vm_entry else None
 
     def show_menu(self, _widget, event):
         """
         Show right click menu. If the current App is already added to
         favorites, the "add to favorites" option is checked and inactive.
         """
-        if (
-            event.button == 3
-            and self.command == "qvm-start"
-            and self.get_appinfo()
-        ):
+        if event.button == 3 and self.get_appinfo():
             self.menu.set_menu_state()
             self.menu.popup_at_pointer(None)  # None means current event
 
@@ -598,7 +583,7 @@ class ControlList(Gtk.ListBox):
 
         self.settings_item = SettingsEntry(self.app_page.desktop_file_manager)
 
-        self.start_item = StartControlItem(self.app_page.desktop_file_manager)
+        self.start_item = StartControlItem()
         self.pause_item = PauseControlItem()
         self.add(self.settings_item)
         self.add(self.start_item)
