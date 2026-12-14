@@ -82,7 +82,7 @@ class AppMenuSettings(Gtk.Application):
         self.qapp = qapp
         self.vm = self.qapp.domains[self.qapp.local_name]
 
-    def do_activate(self, *args, **kwargs):
+    def do_activate(self):
         """
         Method called whenever this program is run; it executes actual setup
         only at true first start, in other cases just presenting the main window
