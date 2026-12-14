@@ -314,7 +314,7 @@ class AppMenu(Gtk.Application):
             current_width, min(current_height, max_height)
         )
 
-    def do_activate(self, *args, **kwargs):
+    def do_activate(self, *args, **kwargs):  # pylint: disable=arguments-differ
         """
         Method called whenever this program is run; it executes actual setup
         only at true first start, in other cases just presenting the main window
