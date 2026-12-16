@@ -200,7 +200,8 @@ class RecentAppsManager:
 
         # only add if not exists, if exists: bump to top and return
         for app_entry in self.recent_apps:
-            if app_entry.app_info.file_path.name == app_path:
+            file_path = app_entry.app_info.file_path
+            if file_path and file_path.name == app_path:
                 self.recent_list_box.remove(app_entry)
                 self.recent_list_box.insert(app_entry, 0)
                 return
