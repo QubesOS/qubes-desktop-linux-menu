@@ -29,7 +29,7 @@ import shlex
 import xdg.DesktopEntry
 import xdg.BaseDirectory
 import xdg.Menu
-from pathlib import PosixPath, Path
+from pathlib import Path
 from typing import Optional, List, Union, Dict, Callable
 import qubesadmin
 import qubesadmin.vm
@@ -64,12 +64,12 @@ def exec_parse(desktop_entry: xdg.DesktopEntry.DesktopEntry):
 
 class ApplicationInfo:
     """
-    Class representing data within a single .desktop file.
+    Metadata for a launchable menu entry.
     """
 
-    def __init__(self, qapp, file_path):
+    def __init__(self, qapp, file_path: Optional[Path]):
         self.qapp: qubesadmin.Qubes = qapp
-        self.file_path: PosixPath = file_path
+        self.file_path = file_path
         self.app_icon: Optional[str] = None
         self.vm_icon: Optional[str] = None
         self.app_name: Optional[str] = None
@@ -78,12 +78,13 @@ class ApplicationInfo:
         self.entry_name: Optional[str] = None
         self.exec: List[str] = []
         self.disposable: bool = False
-        self.categories = []
+        self.categories: List[str] = []
         self.entries: List = []
         self.keywords: List[str] = []
 
     def load_data(self, entry):
         """Fill own data with information from xdg.DesktopEntry provided."""
+        assert self.file_path is not None
         vm_name = entry.get("X-Qubes-VmName") or None
         try:
             self.vm = self.qapp.domains[vm_name]
@@ -134,6 +135,28 @@ class ApplicationInfo:
     def is_qubes_specific(self):
         """Check if the current file represents a qubes-generated app."""
         return "X-Qubes-VM" in self.categories
+
+    @property
+    def favorite_vm(self) -> qubesadmin.vm.QubesVM:
+        """Return the domain storing this entry's Favorites feature."""
+        return self.vm or self.qapp.domains[self.qapp.local_name]
+
+
+class StartApplicationInfo(ApplicationInfo):
+    """The built-in Start qube action, independent of exported launchers."""
+
+    def __init__(self, vm: qubesadmin.vm.QubesVM, entry_name: str):
+        super().__init__(vm.app, None)
+        self.vm = vm
+        self.entry_name = entry_name
+        self.app_name = "Start qube"
+        self.app_icon = "qappmenu-start"
+        self.exec = ["qvm-start", "--quiet", "--", vm.name]
+
+    @property
+    def favorite_vm(self) -> qubesadmin.vm.QubesVM:
+        # Keep using the location and desktop ID of existing Start favorites.
+        return self.qapp.domains[self.qapp.local_name]
 
 
 class DesktopFileManager:
