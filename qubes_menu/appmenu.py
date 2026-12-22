@@ -12,6 +12,24 @@ from typing import Optional, Dict, Any
 import importlib.resources
 import logging
 
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GtkLayerShell", "0.1")
+from gi.repository import Gtk, Gdk, GLib, Gio, GtkLayerShell, GObject
+
+try:
+    from gi.events import GLibEventLoopPolicy
+
+    asyncio.set_event_loop_policy(GLibEventLoopPolicy())
+    HAS_GBULB = False
+except ImportError:
+    import gbulb
+
+    gbulb.install()
+    HAS_GBULB = True
+
 import qubesadmin
 import qubesadmin.events
 
@@ -30,24 +48,6 @@ from .constants import (
     POSITION_FEATURE,
     DISABLE_RECENT_FEATURE,
 )
-
-import gi
-
-gi.require_version("Gtk", "3.0")
-gi.require_version("Gdk", "3.0")
-gi.require_version("GtkLayerShell", "0.1")
-from gi.repository import Gtk, Gdk, GLib, Gio, GtkLayerShell, GObject
-
-try:
-    from gi.events import GLibEventLoopPolicy
-
-    asyncio.set_event_loop_policy(GLibEventLoopPolicy())
-    HAS_GBULB = False
-except ImportError:
-    import gbulb
-
-    gbulb.install()
-    HAS_GBULB = True
 
 PAGE_LIST = ["search_page", "app_page", "favorites_page", "settings_page"]
 
