@@ -232,60 +232,55 @@ class AppMenu(Gtk.Application):
         Helper function to reposition Appmenu based on 'menu_position' feature
         """
         assert self.main_window
+        if self.layer_shell:
+            self._reposition_layer_shell()
+            return
         match self.appmenu_position:
             case "top-left":
-                if self.layer_shell:
-                    GtkLayerShell.set_anchor(
-                        self.main_window, GtkLayerShell.Edge.LEFT, True
-                    )
-                    GtkLayerShell.set_anchor(
-                        self.main_window, GtkLayerShell.Edge.TOP, True
-                    )
-                else:
-                    self.main_window.move(0, 0)
+                self.main_window.move(0, 0)
             case "top-right":
-                if self.layer_shell:
-                    GtkLayerShell.set_anchor(
-                        self.main_window, GtkLayerShell.Edge.RIGHT, True
-                    )
-                    GtkLayerShell.set_anchor(
-                        self.main_window, GtkLayerShell.Edge.TOP, True
-                    )
-                else:
-                    self.main_window.move(
-                        self.main_window.get_screen().get_width()
-                        - self.main_window.get_size().width,
-                        0,
-                    )
+                self.main_window.move(
+                    self.main_window.get_screen().get_width()
+                    - self.main_window.get_size().width,
+                    0,
+                )
             case "bottom-left":
-                if self.layer_shell:
-                    GtkLayerShell.set_anchor(
-                        self.main_window, GtkLayerShell.Edge.LEFT, True
-                    )
-                    GtkLayerShell.set_anchor(
-                        self.main_window, GtkLayerShell.Edge.BOTTOM, True
-                    )
-                else:
-                    self.main_window.move(
-                        0,
-                        self.main_window.get_screen().get_height()
-                        - self.main_window.get_size().height,
-                    )
+                self.main_window.move(
+                    0,
+                    self.main_window.get_screen().get_height()
+                    - self.main_window.get_size().height,
+                )
             case "bottom-right":
-                if self.layer_shell:
-                    GtkLayerShell.set_anchor(
-                        self.main_window, GtkLayerShell.Edge.RIGHT, True
-                    )
-                    GtkLayerShell.set_anchor(
-                        self.main_window, GtkLayerShell.Edge.BOTTOM, True
-                    )
-                else:
-                    self.main_window.move(
-                        self.main_window.get_screen().get_width()
-                        - self.main_window.get_size().width,
-                        self.main_window.get_screen().get_height()
-                        - self.main_window.get_size().height,
-                    )
+                self.main_window.move(
+                    self.main_window.get_screen().get_width()
+                    - self.main_window.get_size().width,
+                    self.main_window.get_screen().get_height()
+                    - self.main_window.get_size().height,
+                )
+
+    def _reposition_layer_shell(self):
+        """
+        Anchor the layer-shell surface to the corner named by
+        'menu_position'.
+        """
+        if self.appmenu_position == "mouse":
+            # "mouse" cannot be honored under Wayland; load_settings()
+            # replaces it with a corner.
+            return
+        vertical, horizontal = self.appmenu_position.split("-")
+        anchors = {
+            GtkLayerShell.Edge.TOP: vertical == "top",
+            GtkLayerShell.Edge.BOTTOM: vertical == "bottom",
+            GtkLayerShell.Edge.LEFT: horizontal == "left",
+            GtkLayerShell.Edge.RIGHT: horizontal == "right",
+        }
+        # Set every edge, not just the two wanted ones: anchors stay on
+        # the surface between calls. A stale anchor left over from the
+        # previous position (e.g. BOTTOM after switching from bottom-left
+        # to top-left) anchors the menu to two opposite edges, and the
+        # compositor then centers it on that axis.
+        for edge, anchored in anchors.items():
+            GtkLayerShell.set_anchor(self.main_window, edge, anchored)
 
     def __present(self) -> None:
         assert self.main_window is not None

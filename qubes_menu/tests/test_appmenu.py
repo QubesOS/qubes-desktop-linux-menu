@@ -152,3 +152,59 @@ def test_appmenu_positioning():
         app_menu.main_window.get_screen().get_height()
         - app_menu.main_window.get_size().height,
     )
+
+
+def test_appmenu_positioning_layer_shell():
+    """Changing the position under Wayland must not leave stale anchors."""
+    # pylint: disable=import-outside-toplevel
+    from unittest import mock
+    from gi.repository import GtkLayerShell
+
+    qapp = MockQubesComplete()
+    qapp._qubes["dom0"].features["menu-initial-page"] = "app_page"
+    qapp._qubes["dom0"].features["menu-sort-running"] = ""
+    qapp._qubes["dom0"].features["menu-position"] = "bottom-left"
+    qapp._qubes["dom0"].features["menu-disable-recent"] = ""
+    qapp.update_vm_calls()
+
+    dispatcher = MockDispatcher(qapp)
+    app_menu = AppMenu(qapp, dispatcher)
+    app_menu.perform_setup()
+    assert app_menu.main_window
+
+    edge = GtkLayerShell.Edge
+    anchors = {e: False for e in (edge.TOP, edge.BOTTOM, edge.LEFT, edge.RIGHT)}
+
+    def set_anchor(window, which, anchored):
+        assert window is app_menu.main_window
+        anchors[which] = anchored
+
+    expected = {
+        "top-left": {edge.TOP, edge.LEFT},
+        "top-right": {edge.TOP, edge.RIGHT},
+        "bottom-left": {edge.BOTTOM, edge.LEFT},
+        "bottom-right": {edge.BOTTOM, edge.RIGHT},
+    }
+
+    app_menu.layer_shell = True
+    with mock.patch.object(GtkLayerShell, "set_anchor", side_effect=set_anchor):
+        # Walk every transition between corners, starting from the
+        # configured bottom-left.
+        for position in [
+            "bottom-left",
+            "top-left",
+            "top-right",
+            "bottom-right",
+            "bottom-left",
+            "top-right",
+            "top-left",
+            "bottom-right",
+        ]:
+            app_menu.appmenu_position = position
+            app_menu.reposition()
+            assert {e for e, a in anchors.items() if a} == expected[position]
+
+        # "mouse" is not supported under Wayland and leaves anchors alone.
+        app_menu.appmenu_position = "mouse"
+        app_menu.reposition()
+        assert {e for e, a in anchors.items() if a} == expected["bottom-right"]
